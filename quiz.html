@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz Hot Seat (con Rachas)</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="roulette.css">
+    <style>
+        /* --- ESTILOS CSS (Añadido Timer y Mensajes) --- */
+        :root {
+            --bg-color-dark: #2c2f33; 
+            --container-bg-dark: #36393f; 
+            --text-color-light: #f0f2f5;
+            --btn-bg-default: #424549;
+            --btn-border-default: #55585d;
+            --btn-hover-bg: #5a5d63;
+            --correct-color: #4CAF50;
+            --incorrect-color: #F44336;
+            --next-btn-bg: #7289DA; 
+            --next-btn-hover-bg: #677BC4;
+            --leader-bg: #23272a;
+        }
+        body {
+            font-family: 'Montserrat', sans-serif; background-color: var(--bg-color-dark);
+            display: flex; justify-content: center; align-items: flex-start; /* Alineado arriba */
+            min-height: 100vh; margin: 0;
+            color: var(--text-color-light); transition: background-color 0.5s ease;
+            padding-top: 120px; /* Más espacio para el display de líder */
+        }
+        #leader-display {
+            position: fixed; top: 15px; left: 15px; right: 15px;
+            background-color: transparent; /* El contenedor es transparente */
+            z-index: 1000;
+            font-weight: 600;
+            display: none; 
+            animation: slideIn 0.5s ease-out;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            justify-content: center;
+            min-height: 60px;
+        }
+        .leader-tag {
+            background-color: var(--leader-bg);
+            padding: 0.8rem 1.5rem;
+            border-radius: 12px;
+            border: 2px solid var(--next-btn-bg);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            font-size: 1.2rem;
+            display: inline-block;
+        }
+        .leader-tag.exploding {
+            animation: explodeOut 0.6s ease-out forwards;
+        }
+        @keyframes explodeOut {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+        .leader-tag strong {
+            color: var(--next-btn-bg);
+            font-weight: 700;
+            font-size: 1.3rem;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(-100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        /* --- NUEVO: Botón para detener el juego --- */
+        #stop-game-btn {
+            position: absolute; /* Cambiado de fixed a absolute */
+            top: 20px;
+            right: 20px;
+            background-color: var(--incorrect-color);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            padding: 1rem 1.5rem;
+            font-size: 1.1rem;
+            font-weight: 700;
+            cursor: pointer;
+            z-index: 1000;
+            display: none; /* Oculto por defecto */
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            transition: background-color 0.2s, transform 0.2s;
+        }
+        #stop-game-btn:hover {
+            background-color: #c0392b; /* Rojo más oscuro */
+        }
+        /* --- NUEVO: Animación de parpadeo rojo --- */
+        body.flashing-red {
+            animation: flashRed 1s infinite;
+        }
+        @keyframes flashRed {
+            0%, 100% { background-color: var(--bg-color-dark); }
+            50% { background-color: var(--incorrect-color); }
+        }
+
+        /* --- NUEVO: Panel de jugadores activos --- */
+        #active-players-panel {
+            position: fixed;
+            top: 120px;
+            left: 20px;
+            width: 200px;
+            background-color: var(--leader-bg);
+            border-radius: 12px;
+            padding: 1rem;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            z-index: 999;
+            display: none; /* Oculto por defecto */
+        }
+        #active-players-panel h3 {
+            margin: 0 0 1rem 0;
+            text-align: center;
+            color: var(--next-btn-bg);
+            font-size: 1.1rem;
+        }
+        #active-players-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        #active-players-list li {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.5rem;
+            border-radius: 5px;
+            font-weight: 600;
+            margin-bottom: 5px;
+            background-color: var(--btn-bg-default);
+        }
+
+        .container {
+            position: relative; /* Para posicionar el mensaje de racha */
+            background-color: var(--container-bg-dark); border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3); width: 90%;
+            max-width: 650px; overflow: hidden; padding: 3rem; 
+        }
+
+        /* --- NUEVO: Mensaje de Racha (Milestone) --- */
+        #milestone-message {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: rgba(44, 47, 51, 0.95);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-align: center; /* Para centrar texto multilínea */
+            font-size: 3rem;
+            font-weight: 700;
+            color: var(--correct-color);
+            z-index: 200;
+            opacity: 0;
+            pointer-events: none; /* No se puede hacer click */
+            transition: opacity 0.5s ease-out;
+        }
+        #milestone-message.show {
+            opacity: 1;
+        }
+
+        /* --- NUEVO: Temporizador --- */
+        #timer-container {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: var(--leader-bg);
+            color: var(--text-color-light);
+            font-size: 1.8rem;
+            font-weight: 700;
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border: 4px solid var(--next-btn-bg);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            z-index: 100;
+            display: none; /* Oculto por defecto */
+        }
+        /* Color de advertencia para el temporizador */
+        #timer-container.warning {
+            color: var(--incorrect-color);
+            border-color: var(--incorrect-color);
+            animation: pulseWarning 1s infinite;
+        }
+        @keyframes pulseWarning {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        /* --- Estilos de Configuración (sin cambios) --- */
+        #setup-container h2 {
+            text-align: center;
+            font-size: 2.5rem; /* Más grande */
+            font-weight: 900; /* Más grueso */
+            margin-top: 0;
+            margin-bottom: 2.5rem; /* Más espacio */
+            background: linear-gradient(45deg, var(--next-btn-bg), #a1b0f0);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            text-fill-color: transparent;
+        }
+        .setup-section {
+            background-color: var(--leader-bg);
+            padding: 1.5rem;
+            border-radius: 12px;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        }
+        .setup-section h3 {
+            margin: 0 0 1.5rem 0;
+            text-align: center;
+            color: var(--text-color-light);
+            font-size: 1.2rem;
+            border-bottom: 2px solid var(--btn-bg-default);
+            padding-bottom: 0.8rem;
+        }
+        #player-form { 
+            display: flex; 
+            gap: 10px; 
+            margin-bottom: 1.5rem; 
+        }
+        #player-name-input {
+            flex-grow: 1; 
+            padding: 1rem; /* Más padding */
+            border-radius: 8px;
+            border: 2px solid var(--btn-border-default);
+            background-color: var(--btn-bg-default);
+            color: var(--text-color-light); 
+            font-size: 1.1rem; /* Fuente más grande */
+            font-family: 'Montserrat', sans-serif;
+            transition: border-color 0.3s;
+        }
+        #player-name-input:focus { 
+            outline: none; 
+            border-color: var(--next-btn-bg); 
+        }
+        #add-player-btn {
+            padding: 1rem 1.5rem; /* Más grande */
+            background-color: var(--next-btn-bg);
+            color: white; 
+            border: none; 
+            border-radius: 8px;
+            font-weight: 700; /* Más grueso */
+            cursor: pointer; 
+            transition: background-color 0.2s, transform 0.2s;
+        }
+        #add-player-btn:hover { 
+            background-color: var(--next-btn-hover-bg);
+            transform: scale(1.05);
+        }
+        #setup-error {
+            color: var(--incorrect-color); 
+            font-weight: 600;
+            text-align: center; 
+            min-height: 20px; /* Usar min-height para evitar saltos */
+            margin-bottom: 1rem;
+        }
+        #player-list {
+            list-style: none; 
+            padding: 0; 
+            margin: 0;
+            max-height: 200px; overflow-y: auto;
+        }
+        #player-list li {
+            background-color: var(--btn-bg-default); 
+            padding: 0.8rem 1rem;
+            border-radius: 6px; 
+            margin-bottom: 8px; 
+            font-weight: 600;
+            animation: fadeIn 0.4s ease-out;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+
+        #start-quiz-btn {
+            background-color: var(--correct-color); 
+            display: none; 
+            width: 100%;
+            font-size: 1.3rem; /* Más grande */
+            font-weight: 700;
+            padding: 1.2rem; /* Más padding */
+            margin-top: 1rem;
+        }
+        #start-quiz-btn:hover { background-color: #45a049; transform: scale(1.02); }
+        
+        /* --- Estilos del Quiz (sin cambios) --- */
+        #quiz-container { display: none; }
+        #player-turn-container {
+            text-align: center; margin-bottom: 1.5rem;
+            font-size: 1.5rem; font-weight: 700;
+        }
+        #player-turn {
+            color: var(--next-btn-bg); font-size: 1.8rem; display: block;
+        }
+        #elimination-message {
+            font-size: 1.2rem; font-weight: 700;
+            text-align: center; height: 20px;
+            margin-top: -1rem; margin-bottom: 1rem;
+            transition: color 0.3s;
+        }
+        #question-text {
+            font-size: 1.6rem; font-weight: 700;
+            line-height: 1.5; color: var(--text-color-light);
+            text-align: center; margin-bottom: 2rem;
+        }
+        #answer-buttons { 
+            display: grid; 
+            grid-template-columns: 1fr; /* Por defecto una columna para móviles */
+            gap: 1rem; 
+        }
+        .btn {
+            background-color: var(--btn-bg-default);
+            border: 2px solid var(--btn-border-default); border-radius: 10px;
+            padding: 1.2rem; font-size: 1.1rem; font-weight: 600;
+            color: var(--text-color-light); cursor: pointer; text-align: left;
+            transition: background-color 0.3s, border-color 0.3s, transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+        .btn:hover:not(:disabled) {
+            background-color: var(--btn-hover-bg); border-color: var(--next-btn-bg);
+            transform: translateY(-3px); box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+        }
+        .btn:disabled { cursor: not-allowed; opacity: 0.8; }
+        .btn.correct {
+            background-color: var(--correct-color); border-color: var(--correct-color);
+            animation: pulseCorrect 0.6s ease-out;
+        }
+        .btn.incorrect {
+            background-color: var(--incorrect-color); border-color: var(--incorrect-color);
+            animation: shakeIncorrect 0.4s ease-out;
+        }
+        @keyframes pulseCorrect { 0% { transform: scale(1); } 50% { transform: scale(1.02); } 100% { transform: scale(1); } }
+        @keyframes shakeIncorrect { 0% { transform: translateX(0); } 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } 100% { transform: translateX(0); } }
+        #next-btn {
+            display: none; width: 100%; background-color: var(--next-btn-bg);
+            border: none; border-radius: 10px; color: white;
+            font-weight: 700; margin-top: 2rem; padding: 1.2rem;
+            font-size: 1.2rem; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+        }
+        #next-btn:hover { background-color: var(--next-btn-hover-bg); transform: translateY(-2px); }
+        
+        /* --- Estilos del Marcador (sin cambios) --- */
+        #scoreboard { 
+            list-style: none; padding: 0; margin-top: 2rem; width: 100%;
+        }
+        #scoreboard li {
+            font-size: 1.3rem; font-weight: 600; padding: 1rem;
+            margin-bottom: 0.5rem; border-radius: 8px;
+            background-color: var(--btn-bg-default);
+            display: flex; justify-content: space-between;
+            animation: scorePop 0.5s ease-out forwards; opacity: 0;
+        }
+        #scoreboard li strong { color: var(--next-btn-bg); }
+        #scoreboard li.winner {
+            background-color: var(--correct-color);
+            color: white; font-size: 1.5rem;
+        }
+        #scoreboard li.winner strong { color: white; }
+        #scoreboard li.winner::before { content: '🏆 '; }
+        @keyframes scorePop { 0% { transform: scale(0.5); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+    </style>
+</head>
+<style>
+    /* --- NUEVO: Estilos para Opciones de Juego --- */
+    /* .game-settings se ha movido a .setup-section */
+    .setting-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .setting-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 600;
+    }
+    /* Toggle Switch CSS */
+    .toggle-switch { position: relative; display: inline-block; width: 60px; height: 34px; }
+    .toggle-switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+        position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+        background-color: var(--btn-bg-default); transition: .4s; border-radius: 34px;
+    }
+    .slider:before {
+        position: absolute; content: ""; height: 26px; width: 26px;
+        left: 4px; bottom: 4px; background-color: white;
+        transition: .4s; border-radius: 50%;
+    }
+    input:checked + .slider { background-color: var(--correct-color); }
+    input:focus + .slider { box-shadow: 0 0 1px var(--correct-color); }
+    input:checked + .slider:before {
+        transform: translateX(26px);
+    }
+</style>
+<body>
+
+    <div id="leader-display">
+        🏆 Líder: <strong>Nadie</strong> (0 aciertos)
+    </div>
+
+    <!-- NUEVO: Panel de jugadores activos -->
+    <div id="active-players-panel">
+        <h3>Jugadores Activos</h3>
+        <ul id="active-players-list"></ul>
+    </div>
+
+    <button id="stop-game-btn">Detener Juego</button>
+
+    <div id="setup-container" class="container">
+        <h2>Mi Cuestionario</h2>
+        
+        <div class="setup-section">
+            <h3>Añadir Jugadores</h3>
+            <form id="player-form">
+                <input type="text" id="player-name-input" placeholder="Nombre del jugador (máx 50)" autocomplete="off">
+                <button type="submit" id="add-player-btn">Añadir</button>
+            </form>
+            <ul id="player-list"></ul>
+        </div>
+
+        <div id="setup-error"></div>
+
+        <div class="setup-section">
+            <h3>Opciones de Juego</h3>
+            <div class="setting-item">
+                <label for="shuffle-questions-toggle">Preguntas Aleatorias:</label>
+                <label class="toggle-switch"><input type="checkbox" id="shuffle-questions-toggle"><span class="slider"></span></label>
+            </div>
+        </div>
+
+        <button id="start-quiz-btn" class="btn">Ingresar con los que tenemos</button>
+        <a href="manage-questions.html" id="manage-questions-link">Gestionar Preguntas</a>
+    </div>
+    
+    <div id="roulette-container" class="container">
+        <h2>¡Gira la ruleta para ver quién empieza!</h2>
+        <div class="roulette-wrapper">
+            <div id="roulette-pointer"></div>
+            <div id="roulette-wheel">
+            </div>
+        </div>
+    </div>
+
+    <style>
+        /* Estilo para el enlace de gestionar preguntas */
+        #manage-questions-link {
+            display: block;
+            text-align: center;
+            margin-top: 2rem;
+            color: var(--next-btn-bg);
+            font-weight: 600;
+        }
+    </style>
+    <div id="quiz-container" class="container">
+        <div id="timer-container">
+            <span id="timer-text">60</span>
+        </div>
+        
+        <div id="milestone-message"></div>
+
+        <div id="player-turn-container">
+            Es el turno de:
+            <span id="player-turn"></span>
+        </div>
+        <div id="elimination-message"></div>
+        <div id="question-container">
+            <h2 id="question-text">Aquí va la pregunta</h2>
+        </div>
+        <div id="answer-buttons" class="btn-grid"></div>
+        <button id="next-btn" class="btn">Siguiente Turno</button>
+    </div>
+
+    <script src="questions.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <script src="roulette.js"></script>
+    <script>
+        // --- GENERADOR DE SONIDOS (Sin cambios) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type, duration = 0.3) {
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+
+            if (type === 'correct') {
+                oscillator.type = 'triangle';
+                oscillator.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+            } else if (type === 'incorrect') {
+                oscillator.type = 'square';
+                oscillator.frequency.setValueAtTime(200, audioCtx.currentTime);
+            } else if (type === 'roulette_tick') {
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(800, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.1);
+                duration = 0.1;
+            } else if (type === 'roulette_win') {
+                oscillator.type = 'sawtooth';
+                oscillator.frequency.setValueAtTime(600, audioCtx.currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.5);
+                duration = 0.5;
+            } else if (type === 'timer_tick') {
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(1000, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.1);
+                duration = 0.1;
+            }
+            
+            gainNode.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration);
+            oscillator.start(audioCtx.currentTime);
+            oscillator.stop(audioCtx.currentTime + duration);
+        }
+
+        // --- REFERENCIAS A ELEMENTOS HTML (Nuevos elementos añadidos) ---
+        const setupContainer = document.getElementById('setup-container');
+        const rouletteContainer = document.getElementById('roulette-container');
+        const quizContainer = document.getElementById('quiz-container');
+        const leaderDisplayElement = document.getElementById('leader-display'); 
+        const eliminationMessageElement = document.getElementById('elimination-message');
+        const setupErrorElement = document.getElementById('setup-error');
+        const playerForm = document.getElementById('player-form');
+        const playerNameInput = document.getElementById('player-name-input');
+        const playerList = document.getElementById('player-list');
+        const startQuizBtn = document.getElementById('start-quiz-btn');
+        const playerTurnElement = document.getElementById('player-turn');
+        const playerTurnContainer = document.getElementById('player-turn-container'); // NUEVO
+        const questionElement = document.getElementById('question-text');
+        const answerButtonsElement = document.getElementById('answer-buttons');
+        const nextButton = document.getElementById('next-btn');
+        const timerContainer = document.getElementById('timer-container'); // NUEVO
+        const timerText = document.getElementById('timer-text'); // NUEVO
+        const milestoneMessage = document.getElementById('milestone-message'); // NUEVO
+        const activePlayersPanel = document.getElementById('active-players-panel'); // NUEVO
+        const stopGameBtn = document.getElementById('stop-game-btn'); // NUEVO
+        const shuffleQuestionsToggle = document.getElementById('shuffle-questions-toggle'); // NUEVO
+
+        // --- VARIABLES DE ESTADO DEL JUEGO (Nuevas variables añadidas) ---
+        let gameQuestions = []; // Usaremos esta variable para las preguntas del juego
+        let players = []; 
+        let eliminatedPlayers = [];
+        let currentQuestionIndex = 0;
+        let currentPlayerIndex = 0; 
+        const MAX_PLAYERS = 50;
+        let currentLeaders = []; // NUEVO: Para rastrear líderes
+        const CORRECT_ANSWER_DELAY = 1500; // Pausa al acertar
+        const MILESTONE_MESSAGE_DELAY = 2000; // Duración del mensaje de racha
+
+        let questionTimer; // Variable para el intervalo del temporizador
+        let currentTimerDuration = 0; // 0 = sin temporizador
+
+        // --- NUEVO: Cargar preguntas desde LocalStorage o desde el archivo .js ---
+        function loadGameQuestions() {
+            const QUESTIONS_STORAGE_KEY = 'miCuestionarioPreguntas';
+            const storedQuestions = localStorage.getItem(QUESTIONS_STORAGE_KEY);
+            if (storedQuestions && JSON.parse(storedQuestions).length > 0) {
+                gameQuestions = JSON.parse(storedQuestions);
+            } else if (typeof questions !== 'undefined') {
+                // Si no hay nada guardado, usa las de questions.js como base
+                gameQuestions = questions;
+                localStorage.setItem(QUESTIONS_STORAGE_KEY, JSON.stringify(gameQuestions));
+            }
+        }
+        loadGameQuestions(); // Cargar al iniciar la página
+
+        // --- LÓGICA DE CONFIGURACIÓN (Sin cambios) ---
+        playerForm.addEventListener('submit', addPlayer);
+        function addPlayer(e) {
+            e.preventDefault(); 
+            setupErrorElement.innerText = '';
+            const playerName = playerNameInput.value.trim();
+            const lowerCaseName = playerName.toLowerCase();
+            if (playerName === '') {
+                setupErrorElement.innerText = 'Por favor, ingresa un nombre.'; return;
+            }
+            if ((players.length + eliminatedPlayers.length) >= MAX_PLAYERS) {
+                setupErrorElement.innerText = 'Límite de 50 jugadores alcanzado.'; return;
+            }
+            if (players.some(p => p.name.toLowerCase() === lowerCaseName) || eliminatedPlayers.some(p => p.name.toLowerCase() === lowerCaseName)) {
+                 setupErrorElement.innerText = 'Ese nombre ya existe. Elige otro.'; return;
+            }
+            const player = { name: playerName.slice(0, 50), score: 0 }; // Cortar nombre si es muy largo
+            players.push(player);
+            const li = document.createElement('li');
+            li.innerText = playerName;
+            playerList.appendChild(li);
+            playerNameInput.value = ''; playerNameInput.focus();
+            if (players.length > 0) { startQuizBtn.style.display = 'block'; }
+        }
+        startQuizBtn.addEventListener('click', initializeGame);
+        function initializeGame() {
+            setupErrorElement.innerText = '';
+            if (gameQuestions.length === 0) {
+                setupErrorElement.innerText = 'No hay preguntas cargadas.'; return;
+            }
+
+            eliminatedPlayers = [];
+            currentQuestionIndex = 0;
+            
+            // --- NUEVO: Mezclar preguntas si la opción está activada ---
+            if (shuffleQuestionsToggle.checked) {
+                shuffleArray(gameQuestions);
+            }
+
+            // Mostrar la ruleta en lugar de empezar el juego directamente
+            setupContainer.style.display = 'none';
+            rouletteContainer.style.display = 'flex';
+            setupRoulette(players, startQuizWithPlayer);
+            
+            // Iniciar el giro dinámico automáticamente
+            startDynamicSpin(players);
+        }
+
+        function startQuizWithPlayer(winnerIndex) {
+            playSound('roulette_win'); // Sonido de ganador
+            
+            // Pausa para que el jugador vea el resultado antes de continuar
+            setTimeout(() => {
+                currentPlayerIndex = winnerIndex;
+                rouletteContainer.style.display = 'none';
+                quizContainer.style.display = 'block'; // Mostrar quiz
+                stopGameBtn.style.display = 'block'; // Mostrar botón de detener
+                activePlayersPanel.style.display = 'block'; // Mostrar panel de jugadores
+                leaderDisplayElement.style.display = 'block';
+                updateLeaderDisplay();
+                showNextTurn();
+            }, 2000); // Espera 2 segundos
+        }
+
+        // --- NUEVO: Función para mezclar un array (Fisher-Yates shuffle) ---
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                // Genera un índice aleatorio desde 0 hasta i
+                const j = Math.floor(Math.random() * (i + 1));
+                // Intercambia el elemento actual con el elemento en el índice aleatorio
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        // --- NUEVO: Lógica para detener el juego manualmente ---
+        stopGameBtn.addEventListener('click', stopGameManually);
+        function stopGameManually() {
+            if (confirm('¿Estás seguro de que quieres detener el juego? Se mostrarán los resultados finales.')) {
+                showScoreboard();
+            }
+        }
+
+        // --- LÓGICA DEL CUESTIONARIO (ACTUALIZADA) ---
+
+        function updateLeaderDisplay() {
+            leaderDisplayElement.style.display = 'flex';
+            const allPlayers = [...players, ...eliminatedPlayers];
+            if (allPlayers.length === 0) return;
+
+            const highScore = Math.max(0, ...allPlayers.map(p => p.score));
+            const newLeaders = allPlayers.filter(p => p.score === highScore && highScore > 0);
+            const newLeaderNames = newLeaders.map(l => l.name);
+            const oldLeaderNames = currentLeaders.map(l => l.name);
+
+            // 1. Identificar líderes destronados y aplicar animación
+            currentLeaders.forEach(oldLeader => {
+                if (!newLeaderNames.includes(oldLeader.name)) {
+                    const tag = document.querySelector(`.leader-tag[data-name="${oldLeader.name}"]`);
+                    if (tag) {
+                        tag.classList.add('exploding');
+                        // Eliminar del DOM después de la animación
+                        setTimeout(() => tag.remove(), 600);
+                    }
+                }
+            });
+
+            // 2. Añadir nuevos líderes que no estaban antes
+            newLeaders.forEach(newLeader => {
+                if (!oldLeaderNames.includes(newLeader.name)) {
+                    const tag = document.createElement('div');
+                    tag.className = 'leader-tag';
+                    tag.dataset.name = newLeader.name;
+                    tag.innerHTML = `🏆 <strong>${newLeader.name}</strong> (${newLeader.score})`;
+                    leaderDisplayElement.appendChild(tag);
+                }
+            });
+
+            // 3. Actualizar la puntuación de los líderes que persisten
+            document.querySelectorAll('.leader-tag').forEach(tag => {
+                if (newLeaderNames.includes(tag.dataset.name)) {
+                    tag.innerHTML = `🏆 <strong>${tag.dataset.name}</strong> (${highScore})`;
+                }
+            });
+
+            // 4. Mostrar mensaje "Nadie" si no hay líderes
+            if (newLeaders.length === 0 && !document.querySelector('.leader-tag[data-name="Nadie"]')) {
+                leaderDisplayElement.innerHTML = '<div class="leader-tag" data-name="Nadie">🏆 <strong>Nadie</strong> (0)</div>';
+            } else {
+                if (newLeaders.length > 0 && document.querySelector('.leader-tag[data-name="Nadie"]')) {
+                    document.querySelector('.leader-tag[data-name="Nadie"]').remove();
+                }
+            }
+
+            // 5. Actualizar la lista de líderes actuales
+            currentLeaders = newLeaders;
+
+            // --- NUEVO: Actualizar el panel de jugadores activos ---
+            updateActivePlayersList();
+        }
+
+        function updateActivePlayersList() {
+            const listElement = document.getElementById('active-players-list');
+            listElement.innerHTML = '';
+            const sortedPlayers = [...players].sort((a, b) => b.score - a.score);
+            sortedPlayers.forEach(player => {
+                const li = document.createElement('li');
+                li.innerHTML = `<span>${player.name}</span><span>${player.score}</span>`;
+                listElement.appendChild(li);
+            });
+        }
+
+        function showNextTurn() {
+            resetState();
+
+            // --- REVISAR CONDICIONES DE FIN DE JUEGO ---
+            if (currentQuestionIndex >= gameQuestions.length || (players.length === 0 && eliminatedPlayers.length > 0)) {
+                showScoreboard();
+                return;
+            }
+            
+            // --- PREPARAR SIGUIENTE TURNO ---
+            currentPlayerIndex = currentPlayerIndex % players.length; 
+            const player = players[currentPlayerIndex];
+            const question = gameQuestions[currentQuestionIndex];
+
+            playerTurnElement.innerText = player.name;
+            questionElement.innerText = `(Pregunta ${currentQuestionIndex + 1}) ${question.question}`;
+
+            // --- LÓGICA DEL TEMPORIZADOR ---
+            if (player.score >= 10) {
+                currentTimerDuration = 15; // 15 segundos
+            } else if (player.score >= 5) {
+                currentTimerDuration = 30; // 30 segundos
+            } else if (player.score >= 3) {
+                currentTimerDuration = 60; // 60 segundos
+            } else {
+                currentTimerDuration = 0; // Sin temporizador
+            }
+            
+            if (currentTimerDuration > 0) {
+                timerContainer.style.display = 'flex';
+                timerText.innerText = currentTimerDuration;
+                startTimer(currentTimerDuration);
+            } else {
+                timerContainer.style.display = 'none';
+            }
+
+            // Crear botones de respuesta
+            question.answers.forEach((answer, index) => {
+                const button = document.createElement('button');
+                const letter = String.fromCharCode(65 + index);
+                button.innerText = `${letter}) ${answer.text}`;
+                button.classList.add('btn');
+                if (answer.correct) {
+                    button.dataset.correct = true;
+                }
+                button.addEventListener('click', selectAnswer);
+                answerButtonsElement.appendChild(button);
+            });
+        }
+        
+        function startTimer(duration) {
+            let timeLeft = duration;
+            timerContainer.classList.remove('warning');
+            
+            questionTimer = setInterval(() => {
+                timeLeft--;
+                timerText.innerText = timeLeft;
+                playSound('timer_tick'); // <-- SONIDO DE TICTAC
+                
+                if (timeLeft <= 10) {
+                    timerContainer.classList.add('warning'); // Poner en rojo
+                }
+
+                // --- NUEVO: Parpadeo de pantalla ---
+                if (timeLeft <= 5) {
+                    document.body.classList.add('flashing-red');
+                }
+                
+                if (timeLeft <= 0) {
+                    // ¡TIEMPO AGOTADO!
+                    handleTimeUp();
+                }
+            }, 1000);
+        }
+        
+        function handleTimeUp() {
+            clearInterval(questionTimer);
+            document.body.classList.remove('flashing-red'); // Detener parpadeo
+            disableButtons();
+            
+            const reason = `¡${players[currentPlayerIndex].name} se quedó sin tiempo y está eliminado!`;
+            eliminatePlayer(reason);
+        }
+        
+        function disableButtons() {
+            Array.from(answerButtonsElement.children).forEach(button => {
+                button.disabled = true;
+            });
+        }
+
+        function resetState() {
+            clearInterval(questionTimer); // Detener cualquier temporizador
+            timerContainer.style.display = 'none';
+            activePlayersPanel.style.display = 'none'; // Ocultar panel
+            document.body.classList.remove('flashing-red'); // Detener parpadeo
+            timerContainer.classList.remove('warning');
+            nextButton.style.display = 'none';
+            eliminationMessageElement.innerText = ''; 
+            eliminationMessageElement.style.color = 'inherit';
+            while (answerButtonsElement.firstChild) {
+                answerButtonsElement.removeChild(answerButtonsElement.firstChild);
+            }
+        }
+
+        function selectAnswer(e) {
+            clearInterval(questionTimer); // Detener temporizador al responder
+            document.body.classList.remove('flashing-red'); // Detener parpadeo
+            disableButtons();
+            
+            const selectedButton = e.target;
+            const isCorrect = selectedButton.dataset.correct === 'true';
+            const player = players[currentPlayerIndex];
+
+            if (isCorrect) {
+                // --- LÓGICA DE ACIERTO ---
+                selectedButton.classList.add('correct');
+                playSound('correct');
+                player.score++;
+                updateLeaderDisplay();
+                
+                let showMilestone = false;
+                
+                // --- Comprobar Rachas ---
+                if (player.score === 10) {
+                    showMilestoneMessage("Cristoo, no quieres ser pastor?");
+                    showMilestone = true;
+                } else if (player.score === 5) {
+                    showMilestoneMessage("¡Naah usted sabe mucho!");
+                    showMilestone = true;
+                } else if (player.score === 3) {
+                    showMilestoneMessage("¡USTED SI SABEEE!");
+                    showMilestone = true;
+                } else {
+                    eliminationMessageElement.innerText = '¡Correcto! Siguiente pregunta...';
+                    eliminationMessageElement.style.color = 'var(--correct-color)';
+                }
+                
+                const delay = showMilestone ? MILESTONE_MESSAGE_DELAY : CORRECT_ANSWER_DELAY;
+                
+                setTimeout(() => {
+                    currentQuestionIndex++; // Avanza a la siguiente pregunta
+                    showNextTurn(); // Sigue el mismo jugador
+                }, delay);
+
+            } else {
+                // --- LÓGICA DE FALLO (ELIMINACIÓN) ---
+                selectedButton.classList.add('incorrect');
+                
+                // Mostrar la correcta
+                Array.from(answerButtonsElement.children).forEach(button => {
+                    if (button.dataset.correct === 'true') {
+                        button.classList.add('correct');
+                    }
+                });
+                
+                const reason = `¡${player.name} ha fallado y está eliminado!`;
+                eliminatePlayer(reason);
+            }
+        }
+        
+        function eliminatePlayer(reason) {
+            playSound('incorrect'); // Sonido de error/eliminación
+            
+            const [eliminatedPlayer] = players.splice(currentPlayerIndex, 1);
+            eliminatedPlayers.push(eliminatedPlayer);
+            
+            eliminationMessageElement.innerText = reason;
+            eliminationMessageElement.style.color = 'var(--incorrect-color)';
+            
+            updateLeaderDisplay();
+            currentQuestionIndex++; // La pregunta se gastó
+
+            // Preparar el botón "Siguiente Turno"
+            if ((players.length <= 0) || (currentQuestionIndex >= gameQuestions.length)) {
+                nextButton.innerText = 'Ver Resultados Finales';
+            } else {
+                let nextPlayerIdx = currentPlayerIndex % players.length; 
+                nextButton.innerText = `Empezar Turno de ${players[nextPlayerIdx].name}`;
+            }
+            nextButton.style.display = 'block';
+        }
+        
+        function showMilestoneMessage(message) {
+            milestoneMessage.innerText = message;
+            milestoneMessage.classList.add('show');
+            
+            // Ocultar el mensaje después de la animación
+            setTimeout(() => {
+                milestoneMessage.classList.remove('show');
+            }, MILESTONE_MESSAGE_DELAY - 500); // Ocultar un poco antes de la pausa
+        }
+        
+        nextButton.addEventListener('click', handleNextButton);
+
+        function handleNextButton() {
+            // Esta función ahora solo se llama después de un fallo
+            showNextTurn();
+        }
+        
+        // --- FUNCIÓN showScoreboard() (Sin cambios) ---
+        function showScoreboard() {
+             resetState();
+             leaderDisplayElement.style.display = 'none';
+             activePlayersPanel.style.display = 'none';
+             stopGameBtn.style.display = 'none'; // Ocultar botón de detener
+             playerTurnContainer.style.display = 'none'; // Ocultar todo el contenedor del turno
+             
+             const allPlayers = [...players, ...eliminatedPlayers];
+             if (allPlayers.length === 0) {
+                 questionElement.innerText = '¡Juego Terminado!';
+                 nextButton.innerText = 'Jugar de Nuevo';
+                 nextButton.style.display = 'block';
+                 nextButton.onclick = returnToSetup;
+                 return;
+             }
+
+             const highScore = Math.max(...allPlayers.map(p => p.score));
+             const winners = allPlayers.filter(p => p.score === highScore);
+
+             if (highScore === 0) {
+                 playSound('incorrect'); // Sonido de que nadie ganó
+                 questionElement.innerText = '¡Juego Terminado! (Nadie anotó)';
+             } else if (winners.length > 1) {
+                 questionElement.innerText = '¡Hay un empate!';
+             } else {
+                 questionElement.innerText = `¡El ganador es ${winners[0].name}! 🏆`;
+             }
+             
+             // --- NUEVO: Lanzar confeti si hay ganador(es) ---
+             if (highScore > 0) {
+                triggerConfetti();
+             }
+
+             allPlayers.sort((a, b) => b.score - a.score); 
+             
+             const scoreboardList = document.createElement('ol');
+             scoreboardList.id = 'scoreboard';
+             
+             allPlayers.forEach((player, index) => {
+                const li = document.createElement('li');
+                li.innerHTML = `<strong>${player.name}</strong> <span>${player.score} Puntos</span>`;
+                if (highScore > 0 && player.score === highScore) {
+                    li.classList.add('winner'); 
+                }
+                li.style.animationDelay = `${index * 0.1}s`;
+                scoreboardList.appendChild(li);
+             });
+             
+             answerButtonsElement.appendChild(scoreboardList);
+             
+             nextButton.innerText = 'Jugar de Nuevo';
+             nextButton.style.display = 'block';
+             nextButton.onclick = returnToSetup;
+        }
+
+        // --- NUEVO: Función para la animación de confeti ---
+        function triggerConfetti() {
+            playSound('roulette_win'); // Sonido de victoria
+            const duration = 4 * 1000; // 4 segundos de confeti
+            const animationEnd = Date.now() + duration;
+            const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0 };
+
+            function randomInRange(min, max) {
+                return Math.random() * (max - min) + min;
+            }
+
+            const interval = setInterval(function() {
+                const timeLeft = animationEnd - Date.now();
+
+                if (timeLeft <= 0) {
+                    return clearInterval(interval);
+                }
+
+                const particleCount = 50 * (timeLeft / duration);
+                // Lanzar desde ambos lados
+                confetti(Object.assign({}, defaults, { particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } }));
+                confetti(Object.assign({}, defaults, { particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } }));
+            }, 250);
+        }
+
+        function returnToSetup() {
+            players = [];
+            eliminatedPlayers = [];
+            playerList.innerHTML = '';
+            currentLeaders = []; // Limpiar líderes
+            currentQuestionIndex = 0;
+            currentPlayerIndex = 0;
+            quizContainer.style.display = 'none';
+            rouletteContainer.style.display = 'none';
+            stopGameBtn.style.display = 'none';
+            activePlayersPanel.style.display = 'none';
+            leaderDisplayElement.style.display = 'none';
+            setupContainer.style.display = 'block';
+            playerTurnContainer.style.display = 'block'; // Volver a mostrar el contenedor
+            startQuizBtn.style.display = 'none'; 
+            setupErrorElement.innerText = '';
+        }
+
+    </script>
+</body>
+</html>
